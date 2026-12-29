@@ -1,0 +1,12 @@
+node_modules
+**/node_modules
+data
+.env
+web/.next
+web/out
+.scratch
+test-results
+.git
+Client Guide - Screenshots
+e2e
+playwright-report

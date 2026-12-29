@@ -1,0 +1,25 @@
+# One command:  docker compose up -d --build     → http://localhost:4000
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pbd
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me-db-password}
+      POSTGRES_DB: pbd
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    volumes: [ "pgdata:/var/lib/postgresql/data" ]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U pbd"], interval: 5s, retries: 20 }
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    env_file: [ .env ]
+    environment:
+      DATABASE_URL: postgres://pbd:${DB_PASSWORD:-change-me-db-password}@db:5432/pbd
+      NODE_ENV: production
+    ports: [ "4000:4000" ]
+    volumes: [ "appdata:/app/data" ]
+volumes:
+  pgdata:
+  appdata:

@@ -1,0 +1,22 @@
+{
+  "name": "PBD Construction ERP",
+  "short_name": "PBD ERP",
+  "description": "Site hazri, kharcha, maal, naap, DPR — offline bhi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eef0f2",
+  "theme_color": "#23384d",
+  "lang": "hi",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "हाज़िरी", "url": "/attendance/" },
+    { "name": "खर्चा", "url": "/expense/" },
+    { "name": "माल", "url": "/material/" }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "pbd-erp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PBD Construction site management ERP",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "start": "node scripts/start.js",
+    "dev": "node scripts/start.js --dev",
+    "build": "npm run build -w web",
+    "test": "npm run test -w server && npm run test:e2e",
+    "test:unit": "npm run test -w server",
+    "test:e2e": "playwright test",
+    "seed": "node scripts/start.js --seed-only",
+    "backup": "node server/src/scripts/backup.js",
+    "restore": "node server/src/scripts/restore.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
+  },
+  "type": "module"
+}
