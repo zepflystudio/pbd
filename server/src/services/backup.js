@@ -10,8 +10,8 @@ import { many, tx, q } from '../db.js';
 
 // Insert order respects foreign keys.
 export const TABLES = ['settings', 'sites', 'site_stages', 'boq_items', 'employees', 'users', 'user_sites', 'contractors', 'vendors', 'materials',
-  'files', 'contractor_bills', 'ra_bills', 'ra_bill_items', 'client_receipts', 'measurements', 'attendance', 'advances', 'labour_payments', 'contractor_payments',
-  'purchase_orders', 'po_items', 'grns', 'grn_items', 'stock_moves', 'material_requests', 'transfers', 'vendor_payments', 'tools', 'tool_moves', 'expenses', 'dprs',
+  'customers', 'files', 'contractor_bills', 'ra_bills', 'ra_bill_items', 'client_receipts', 'measurements', 'attendance', 'advances', 'labour_payments', 'contractor_payments',
+  'purchase_orders', 'po_items', 'grns', 'grn_items', 'stock_moves', 'material_requests', 'transfers', 'vendor_payments', 'trade_docs', 'trade_doc_items', 'customer_receipts', 'cash_entries', 'tools', 'tool_moves', 'expenses', 'dprs',
   'day_locks', 'audit_log', 'gps_points', 'site_visits', 'alerts', 'automation_rules', 'automation_runs', 'reminders', 'wa_contacts', 'wa_messages', 'wa_auth',
   'doc_counters', 'ai_cache', 'ai_usage'];
 const SKIP_ON_BACKUP = new Set(['sessions', 'idempotency_keys']);

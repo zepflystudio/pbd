@@ -9,7 +9,8 @@
 //     the client then calls the normal API with X-Source: ai (audited as AI).
 import sharp from 'sharp';
 import { config } from '../config.js';
-import { many, one, q } from '../db.js';
+import { many, one, q, dbRoot } from '../db.js';
+import { parties } from './trade.js';
 import { sha256 } from '../lib/crypto.js';
 import { parseCommand, matchName, MATERIAL_WORDS, translit } from '../lib/nlp.js';
 import { attendanceAmount } from '../lib/calc/payroll.js';
@@ -245,10 +246,9 @@ async function answerQuery(ctx, { metric, period = 'today', material }, site) {
   }
   if (metric === 'dues') {
     if (!['owner', 'accountant'].includes(ctx.user.role)) return { text: 'Payment ki jankari sirf Owner/Accountant ke liye hai.' };
-    const v = await one(`SELECT COALESCE((SELECT SUM(total) FROM grns),0) - COALESCE((SELECT SUM(amount) FROM vendor_payments),0) AS v`);
-    const c = await one(`SELECT COALESCE((SELECT SUM(net_receivable) FROM ra_bills WHERE status<>'cancelled'),0) - COALESCE((SELECT SUM(amount) FROM client_receipts),0) AS c`);
-    const k = await one(`SELECT COALESCE((SELECT SUM(net) FROM contractor_bills),0) - COALESCE((SELECT SUM(amount) FROM contractor_payments),0) AS k`);
-    return { text: `Vendors ko dena: ${inr(v.v)}. Thekedar ko dena: ${inr(k.k)}. Client se lena: ${inr(c.c)}.`, data: null };
+    const ps = await parties(dbRoot);
+    const t = (type, sign) => ps.filter((x) => type.includes(x.type)).reduce((s, x) => s + sign * x.balance, 0);
+    return { text: `Vendors ko dena: ${inr(t(['vendor'], -1))}. Thekedar ko dena: ${inr(t(['contractor'], -1))}. Client / party se lena: ${inr(t(['client', 'customer'], 1))}.`, data: null };
   }
   return { text: 'Yeh sawal samajh nahi aaya' };
 }

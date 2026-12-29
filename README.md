@@ -22,7 +22,7 @@ Open **http://localhost:4000**. If another program already uses port 4000, start
 
 1. creates `.env` from `.env.example` with a random `ENCRYPTION_KEY` and database password,
 2. starts the bundled PostgreSQL (data in `./data/pg`, UTF-8),
-3. runs the migrations and **seeds demo data for 3 sites** (plus a godown),
+3. runs the migrations and creates the `owner` login (password from `OWNER_INITIAL_PASSWORD`, otherwise a random one printed once in the console). With `SEED_DEMO=true` it loads demo data for 3 sites instead,
 4. builds the web app (1–2 minutes, first time only),
 5. serves the web app and API together on port 4000, with daily backups, alerts and automation running.
 
@@ -56,7 +56,7 @@ Then set `COOKIE_SECURE=true` and `TRUST_PROXY=1` in `.env`.
 
 ---
 
-## 2. Default logins (seed data)
+## 2. Demo logins (only with `SEED_DEMO=true`, never in production)
 
 | Role | Username | Password | Sites |
 |---|---|---|---|

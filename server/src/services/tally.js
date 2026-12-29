@@ -21,6 +21,7 @@ export const LEDGERS = {
   cash: { name: 'Cash', parent: 'Cash-in-Hand' },
   bank: { name: 'Bank Account', parent: 'Bank Accounts' },
   wages: { name: 'Labour Wages', parent: 'Direct Expenses' },
+  roundOff: { name: 'Round Off', parent: 'Indirect Expenses' },
   contract: { name: 'Petty Contractor Charges', parent: 'Direct Expenses' },
 };
 export const EXPENSE_LEDGER = {
@@ -102,6 +103,9 @@ export async function buildTallyExport(db, { from, to, company }) {
   const lpay = await db.many(`SELECT x.*, e.name AS employee, s.name AS site FROM labour_payments x JOIN employees e ON e.id=x.employee_id JOIN sites s ON s.id=x.site_id WHERE x.date BETWEEN $1 AND $2 ORDER BY x.date, x.id`, p);
   const cpay = await db.many(`SELECT x.*, c.name AS contractor, s.name AS site FROM contractor_payments x JOIN contractors c ON c.id=x.contractor_id JOIN sites s ON s.id=x.site_id WHERE x.date BETWEEN $1 AND $2 ORDER BY x.date, x.id`, p);
 
+  const docs = await db.many(`SELECT d.*, COALESCE(c.name, v.name) AS party, COALESCE(c.gstin, v.gstin) AS gstin, COALESCE(c.state_code, v.state_code) AS state_code, s.name AS site FROM trade_docs d LEFT JOIN customers c ON c.id=d.customer_id LEFT JOIN vendors v ON v.id=d.vendor_id LEFT JOIN sites s ON s.id=d.site_id WHERE d.kind IN ('invoice','credit_note','debit_note') AND d.status<>'cancelled' AND d.date BETWEEN $1 AND $2 ORDER BY d.date, d.id`, p);
+  const crec = await db.many(`SELECT x.*, c.name AS party FROM customer_receipts x LEFT JOIN customers c ON c.id=x.customer_id WHERE x.date BETWEEN $1 AND $2 ORDER BY x.date, x.id`, p);
+
   const ledgers = new Map(Object.values(LEDGERS).concat(Object.values(EXPENSE_LEDGER)).map((l) => [l.name, l]));
   const party = (name, parent, gstin, sc) => { const n = name || 'Cash Purchase Party'; if (!ledgers.has(n)) ledgers.set(n, { name: n, parent, gstin, state: STATE_NAMES[sc] || null }); return n; };
   const payLedger = (mode) => (mode === 'cash' ? LEDGERS.cash.name : LEDGERS.bank.name);
@@ -120,6 +124,18 @@ export async function buildTallyExport(db, { from, to, company }) {
       vouchers.push({ type: 'Journal', date: b.date, number: `${b.bill_no}-DED`, narration: `Retention/TDS on ${b.bill_no}`,
         lines: [{ ledger: LEDGERS.retention.name, amount: b.retention, debit: true }, { ledger: LEDGERS.tds.name, amount: b.tds, debit: true }, { ledger: pty, amount: add(b.retention, b.tds), debit: false }] });
     }
+  }
+  for (const d of docs) {
+    // Invoice: party Dr, sales + GST Cr. Credit note is the reverse. Debit note: vendor Dr, purchase + input GST Cr.
+    const dn = d.kind === 'debit_note', partyDr = d.kind !== 'credit_note', ro = Number(d.round_off);
+    const pty = dn ? party(d.party, 'Sundry Creditors', d.gstin, d.state_code) : party(d.party || 'Cash Sale', 'Sundry Debtors', d.gstin, d.state_code);
+    const L = dn ? [LEDGERS.purchase, LEDGERS.inCgst, LEDGERS.inSgst, LEDGERS.inIgst] : [LEDGERS.sales, LEDGERS.outCgst, LEDGERS.outSgst, LEDGERS.outIgst];
+    vouchers.push({ type: { invoice: 'Sales', credit_note: 'Credit Note', debit_note: 'Debit Note' }[d.kind], date: d.date, number: d.doc_no, party: pty, narration: [d.doc_no, d.site, d.note].filter(Boolean).join(' | '),
+      lines: [{ ledger: pty, amount: d.total, debit: partyDr }, ...[d.subtotal, d.cgst, d.sgst, d.igst].map((a, i) => ({ ledger: L[i].name, amount: a, debit: !partyDr })), { ledger: LEDGERS.roundOff.name, amount: Math.abs(ro), debit: ro > 0 ? !partyDr : partyDr }] });
+  }
+  for (const x of crec) {
+    const pty = party(x.party || 'Cash Sale', 'Sundry Debtors');
+    vouchers.push({ type: 'Receipt', date: x.date, number: `PI-${x.id}`, party: pty, narration: `Payment-In ${x.ref || ''}`.trim(), lines: [{ ledger: payLedger(x.mode), amount: x.amount, debit: true }, { ledger: pty, amount: x.amount, debit: false }] });
   }
   for (const x of vpay) {
     const pty = party(x.vendor, 'Sundry Creditors');

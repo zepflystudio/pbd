@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import { Page, useApp } from '@/components/AppShell';
 import { Panel, DataTable, Loading, Msg, Modal, Input, NumInput, Select, Tabs, Kpi, useToast } from '@/components/ui';
+import { VendorPayments } from '@/components/trade';
 import { useGet, DateRange, monthStart, nz } from '@/components/fin';
-import { get, post, put, save, download } from '@/lib/api';
+import { post, put, download } from '@/lib/api';
 import { inr, dmy, todayIST } from '@/lib/format';
 
 export default function AccountsPage() {
@@ -49,59 +50,11 @@ function Dues() {
   );
 }
 
-function VendorPayments() {
-  const toast = useToast();
-  const [rows, reload, err] = useGet('/api/billing/vendor-payments', []);
-  const [add, setAdd] = useState(false);
-  return (
-    <Panel title="Vendor को payment" right={<button className="sm pri" onClick={() => setAdd(true)}>+ Payment</button>}>
-      <Msg kind="err">{err}</Msg>
-      <DataTable rows={rows || []} columns={[
-        { key: 'date', label: 'Date', render: (r) => dmy(r.date) }, { key: 'vendor_name', label: 'Vendor' }, { key: 'grn_no', label: 'GRN' }, { key: 'mode', label: 'Mode' }, { key: 'ref', label: 'Ref' }, { key: 'amount', label: 'Amount', money: true, total: true },
-      ]} />
-      {add && <VendorPayModal onClose={() => setAdd(false)} onSaved={() => { setAdd(false); toast('Payment save ✔'); reload(); }} />}
-    </Panel>
-  );
-}
-
-function VendorPayModal({ onClose, onSaved }) {
-  const [vendors] = useGet('/api/material/vendors', []);
-  const [f, setF] = useState({ vendor_id: '', grn_id: '', date: todayIST(), amount: '', mode: 'bank', ref: '' });
-  const [grns, setGrns] = useState([]);
-  const [err, setErr] = useState('');
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const pickVendor = async (e) => {
-    const v = e.target.value;
-    setF({ ...f, vendor_id: v, grn_id: '' });
-    setGrns(v ? (await get(`/api/material/grn?vendor_id=${v}`).catch(() => [])).filter((g) => g.payment_status !== 'paid') : []);
-  };
-  const pickGrn = (e) => { const g = grns.find((x) => String(x.id) === e.target.value); setF({ ...f, grn_id: e.target.value, amount: g ? g.total : f.amount }); };
-  async function submit() {
-    setErr('');
-    const g = grns.find((x) => String(x.id) === String(f.grn_id));
-    try { await save('/api/billing/vendor-payments', { vendor_id: Number(f.vendor_id), grn_id: f.grn_id ? Number(f.grn_id) : null, site_id: g?.site_id ?? null, date: f.date, amount: Number(f.amount), mode: f.mode, ref: f.ref || null }); onSaved(); }
-    catch (e) { setErr(e.message); }
-  }
-  return (
-    <Modal title="Vendor payment" onClose={onClose} footer={<><button onClick={onClose}>रद्द</button><button className="pri" onClick={submit}>Save</button></>}>
-      <Msg kind="err">{err}</Msg>
-      <div className="grid g2">
-        <Select label="Vendor" req value={f.vendor_id} onChange={pickVendor} options={(vendors || []).map((v) => [v.id, v.name])} />
-        <Select label="GRN / Bill (optional)" value={f.grn_id} onChange={pickGrn} options={grns.map((g) => [g.id, `${g.grn_no} · ${dmy(g.date)} · ${inr(g.total)}`])} />
-        <Input label="तारीख़" type="date" max={todayIST()} value={f.date} onChange={set('date')} />
-        <NumInput label="रकम (₹)" req value={f.amount} onChange={set('amount')} />
-        <Select label="Mode" placeholder={null} value={f.mode} onChange={set('mode')} options={[['bank', 'Bank / NEFT'], ['cheque', 'Cheque'], ['upi', 'UPI'], ['cash', 'नकद']]} />
-        <Input label="Ref" value={f.ref} onChange={set('ref')} />
-      </div>
-    </Modal>
-  );
-}
-
 function Ledger() {
   const { me } = useApp();
   const [party, setParty] = useState('vendor');
   const [id, setId] = useState('');
-  const src = { vendor: '/api/material/vendors', contractor: '/api/contractors', employee: '/api/labour/employees', client: null }[party];
+  const src = { customer: '/api/trade/customers', vendor: '/api/material/vendors', contractor: '/api/contractors', employee: '/api/labour/employees', client: null }[party];
   const [list] = useGet(src, []);
   const opts = party === 'client' ? me.sites.map((s) => [s.id, s.name]) : (list || []).map((x) => [x.id, x.name]);
   const [data, , err] = useGet(id ? `/api/billing/ledger?party=${party}&id=${id}` : null);
@@ -109,7 +62,7 @@ function Ledger() {
     <Panel title="Party Ledger">
       <div className="row" style={{ marginBottom: 8 }}>
         <select style={{ width: 160 }} value={party} onChange={(e) => { setParty(e.target.value); setId(''); }} aria-label="Party type">
-          <option value="vendor">Vendor</option><option value="contractor">ठेकेदार</option><option value="client">Client (Site)</option><option value="employee">लेबर</option>
+          <option value="customer">Customer</option><option value="vendor">Vendor</option><option value="contractor">ठेकेदार</option><option value="client">Client (Site)</option><option value="employee">लेबर</option>
         </select>
         <select style={{ maxWidth: 280 }} value={id} onChange={(e) => setId(e.target.value)} aria-label="Party"><option value="">— चुनें —</option>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
       </div>
@@ -148,8 +101,8 @@ function Gst() {
             <Kpi k="Input GST (purchase)" v={inr(d.summary.input.total, 2)} />
             <Kpi k="Net GST देना" v={inr(d.summary.net_payable, 2)} tone={d.summary.net_payable > 0 ? 'neg' : 'pos'} />
           </div>
-          <Panel title="Sale (RA Bills)"><DataTable rows={d.sales} columns={cols} exportBase={`/api/reports/gst?period=custom&from=${range.from}&to=${range.to}`} /></Panel>
-          <Panel title="Purchase (GRN)"><DataTable rows={d.purchases} columns={cols} /></Panel>
+          <Panel title="Sale (Invoice + RA Bill − Credit Note)"><DataTable rows={d.sales} columns={cols} exportBase={`/api/reports/gst?period=custom&from=${range.from}&to=${range.to}`} /></Panel>
+          <Panel title="Purchase (GRN − Debit Note)"><DataTable rows={d.purchases} columns={cols} /></Panel>
         </>
       )}
     </>

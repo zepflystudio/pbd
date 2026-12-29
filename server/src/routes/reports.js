@@ -10,6 +10,7 @@ import { add, sum } from '../lib/money.js';
 import { computePayroll } from '../lib/calc/payroll.js';
 import { dailyPnl, groupPnl, perWorkerPnl } from '../lib/calc/pnl.js';
 import { siteTotals, vendorDues, contractorDues, clientDues } from '../services/finance.js';
+import { gstRows, parties, cashBook } from '../services/trade.js';
 import { gstSummary } from '../lib/calc/gst.js';
 import { audit } from '../lib/audit.js';
 
@@ -21,6 +22,12 @@ function scope(ctx, q, col = 'site_id', params = []) {
   if (q.site_id) { assertSite(ctx, q.site_id); params.push(Number(q.site_id)); w += ` AND ${col}=$${params.length}`; }
   else if (ctx.sites !== null) { params.push(ctx.sites); w += ` AND ${col} = ANY($${params.length}::int[])`; }
   return w;
+}
+
+async function bookReport(account, q) {
+  const b = await cashBook(dbRoot, { account, from: q.from, to: q.to });
+  const rows = [{ type: 'Opening balance', balance: b.opening }, ...b.rows];
+  return { columns: [C('date', 'Date'), C('type', 'Type'), C('party', 'Party'), C('note', 'Note'), C('mode', 'Mode'), M('money_in', 'Aaya'), M('money_out', 'Gaya'), M('balance', 'Balance')], rows, totals: { money_in: sum(b.rows, 'money_in'), money_out: sum(b.rows, 'money_out'), balance: b.closing } };
 }
 
 export const REPORTS = {
@@ -116,13 +123,55 @@ export const REPORTS = {
   gst: {
     title: 'GST Summary', roles: FIN,
     async build(ctx, q) {
-      const sales = await many(`SELECT 'Sale' AS type, b.date, b.bill_no AS ref, s.client_name AS party, s.client_gstin AS gstin, b.gross AS taxable, b.cgst, b.sgst, b.igst, b.total FROM ra_bills b JOIN sites s ON s.id=b.site_id WHERE b.status<>'cancelled' AND b.date BETWEEN $1 AND $2`, [q.from, q.to]);
-      const purchases = await many(`SELECT 'Purchase' AS type, g.date, COALESCE(g.bill_no, g.grn_no) AS ref, v.name AS party, v.gstin, g.subtotal AS taxable, g.cgst, g.sgst, g.igst, g.total FROM grns g LEFT JOIN vendors v ON v.id=g.vendor_id WHERE g.date BETWEEN $1 AND $2`, [q.from, q.to]);
+      const g = await gstRows(dbRoot, q.from, q.to);
+      const sales = g.sales.map((x) => ({ ...x, type: x.doc, ref: x.bill_no, party: x.client_name || x.site_name, gstin: x.client_gstin }));
+      const purchases = g.purchases.map((x) => ({ ...x, type: x.doc, ref: x.bill_no || x.grn_no, party: x.vendor_name }));
       const s = gstSummary({ sales, purchases });
       const rows = [...sales, ...purchases, { type: 'NET GST PAYABLE (Output − Input)', total: s.net_payable }];
       return { columns: [C('type', 'Type'), C('date', 'Date'), C('ref', 'Ref'), C('party', 'Party'), C('gstin', 'GSTIN'), M('taxable', 'Taxable'), M('cgst', 'CGST'), M('sgst', 'SGST'), M('igst', 'IGST'), M('total', 'Total')], rows, summary: s };
     },
   },
+  sale: {
+    title: 'Sale Register', roles: FIN,
+    async build(ctx, q) {
+      const rows = (await gstRows(dbRoot, q.from, q.to)).sales.map((x) => ({ ...x, party: x.client_name || x.site_name, gst: add(x.cgst, x.sgst, x.igst) }));
+      return { columns: [C('date', 'Date'), C('doc', 'Type'), C('bill_no', 'Bill no'), C('party', 'Party'), C('client_gstin', 'GSTIN'), C('site_name', 'Site'), M('taxable', 'Taxable'), M('gst', 'GST'), M('total', 'Total')], rows, totals: { taxable: sum(rows, 'taxable'), gst: sum(rows, 'gst'), total: sum(rows, 'total') } };
+    },
+  },
+  party_balance: {
+    title: 'All Parties Balance', roles: FIN,
+    async build() {
+      const rows = (await parties(dbRoot)).filter((p) => p.balance !== 0).map((p) => ({ ...p, receive: p.balance > 0 ? p.balance : 0, give: p.balance < 0 ? -p.balance : 0 }));
+      return { columns: [C('name', 'Party'), C('type', 'Type'), C('phone', 'Phone'), C('gstin', 'GSTIN'), M('receive', 'Lena'), M('give', 'Dena')], rows, totals: { receive: sum(rows, 'receive'), give: sum(rows, 'give') } };
+    },
+  },
+  day_book: {
+    title: 'Day Book (All Transactions)', roles: FIN,
+    async build(ctx, q) {
+      const g = await gstRows(dbRoot, q.from, q.to);
+      const cash = (await cashBook(dbRoot, { account: 'cash', from: q.from, to: q.to })).rows, bank = (await cashBook(dbRoot, { account: 'bank', from: q.from, to: q.to })).rows;
+      const rows = [...g.sales.map((x) => ({ date: x.date, type: x.doc, ref: x.bill_no, party: x.client_name || x.site_name, total: x.total })), ...g.purchases.map((x) => ({ date: x.date, type: x.doc, ref: x.bill_no || x.grn_no, party: x.vendor_name, total: x.total })),
+        ...[...cash, ...bank].map((x) => ({ date: x.date, type: x.type, ref: x.note, party: x.party, money_in: x.money_in, money_out: x.money_out }))].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      return { columns: [C('date', 'Date'), C('type', 'Type'), C('ref', 'Ref / Note'), C('party', 'Party'), M('total', 'Bill total'), M('money_in', 'Money in'), M('money_out', 'Money out')], rows, totals: { money_in: sum(rows, 'money_in'), money_out: sum(rows, 'money_out') } };
+    },
+  },
+  profit_loss: {
+    title: 'Profit & Loss (Business)', roles: FIN,
+    async build(ctx, q) {
+      const p = [q.from, q.to];
+      const g = await gstRows(dbRoot, q.from, q.to);
+      const v = async (sql, a = p) => Number((await many(sql, a))[0].v);
+      const stockAt = (op, d) => v(`SELECT ROUND(COALESCE(SUM(s.qty*m.last_rate),0),2) v FROM stock_moves s JOIN materials m ON m.id=s.material_id WHERE s.date ${op} $1`, [d]);
+      const [open, close, labour, contractor, expenses, ro] = await Promise.all([stockAt('<', q.from), stockAt('<=', q.to),
+        v('SELECT COALESCE(SUM(amount),0) v FROM attendance WHERE date BETWEEN $1 AND $2'), v('SELECT COALESCE(SUM(net),0) v FROM contractor_bills WHERE date BETWEEN $1 AND $2'), v('SELECT COALESCE(SUM(amount),0) v FROM expenses WHERE date BETWEEN $1 AND $2'),
+        v(`SELECT COALESCE(SUM(CASE kind WHEN 'invoice' THEN round_off WHEN 'credit_note' THEN -round_off WHEN 'debit_note' THEN round_off END),0) v FROM trade_docs WHERE status<>'cancelled' AND date BETWEEN $1 AND $2`)]);
+      const sale = sum(g.sales, 'taxable'), purchase = sum(g.purchases, 'taxable');
+      const rows = [['Sale (without GST, less returns)', sale], ['Closing stock (at last purchase rate)', close], ['Round off', ro], ['Less: Opening stock', -open], ['Less: Purchase (without GST, less returns)', -purchase], ['Less: Labour wages', -labour], ['Less: Contractor bills', -contractor], ['Less: Expenses', -expenses]].map(([item, amount]) => ({ item, amount }));
+      return { columns: [C('item', 'Particulars'), M('amount', 'Amount')], rows, totals: { amount: sum(rows, 'amount') } };
+    },
+  },
+  cash_book: { title: 'Cash Book', roles: FIN, build: (ctx, q) => bookReport('cash', q) },
+  bank_book: { title: 'Bank Book', roles: FIN, build: (ctx, q) => bookReport('bank', q) },
   dpr: {
     title: 'DPR List', roles: ALL,
     async build(ctx, q) {

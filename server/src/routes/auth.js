@@ -53,15 +53,6 @@ export function authRouter() {
     } catch (e) { next(e); }
   });
 
-  /** Demo / client-testing deployments only (DEMO_MODE=true): the seed logins shown on the login screen. */
-  router.get('/demo', async (req, res, next) => {
-    try {
-      if (process.env.DEMO_MODE !== 'true') return res.json({ demo: false, logins: [] });
-      const { DEFAULT_LOGINS } = await import('../scripts/seed.js');
-      res.json({ demo: true, logins: DEFAULT_LOGINS.map(({ username, password, name, role }) => ({ username, password, name, role })) });
-    } catch (e) { next(e); }
-  });
-
   router.get('/me', async (req, res, next) => {
     try {
       if (!req.ctx.user) return res.status(401).json({ error: 'Login karein' });

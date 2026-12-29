@@ -23,7 +23,7 @@ const materialsDef = {
     name: z.string().trim().min(2).max(80), unit: z.enum(MAT_UNITS), category: zOptText(40), hsn: zOptText(10),
     gst_rate: z.coerce.number().refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST 0/5/12/18/28').optional(),
     min_stock: z.coerce.number().min(0).max(1e7).optional(), reorder_qty: z.coerce.number().min(0).max(1e7).optional(),
-    last_rate: z.coerce.number().min(0).max(1e7).optional(), preferred_vendor_id: z.union([zId, z.null()]).optional(), active: z.boolean().optional(),
+    last_rate: z.coerce.number().min(0).max(1e7).optional(), sale_price: z.coerce.number().min(0).max(1e7).optional(), preferred_vendor_id: z.union([zId, z.null()]).optional(), active: z.boolean().optional(),
   }),
   roles: { read: ALL, create: ['owner', 'accountant', 'manager'], update: FIN, delete: ['owner'] },
   list: { search: ['t.name', 't.category'], order: 't.name' },
@@ -31,7 +31,7 @@ const materialsDef = {
 
 const vendorsDef = {
   table: 'vendors', createdBy: false,
-  schema: z.object({ name: z.string().trim().min(2).max(100), phone: zPhone, gstin: zOptText(15).refine((g) => !g || isValidGstin(g), 'GSTIN galat hai'), state_code: z.string().regex(/^\d{2}$/).optional(), address: zOptText(300), active: z.boolean().optional() }),
+  schema: z.object({ name: z.string().trim().min(2).max(100), phone: zPhone, gstin: zOptText(15).refine((g) => !g || isValidGstin(g), 'GSTIN galat hai'), state_code: z.string().regex(/^\d{2}$/).optional(), address: zOptText(300), opening_balance: z.coerce.number().min(-1e10).max(1e10).optional(), active: z.boolean().optional() }),
   roles: { read: ALL, create: ['owner', 'accountant', 'manager', 'munshi'], update: FIN, delete: ['owner'] },
   list: { search: ['t.name', 't.gstin', 't.phone'], order: 't.name' },
   async beforeCreate(db, ctx, d) { if (d.gstin && !d.state_code) d.state_code = d.gstin.slice(0, 2); },

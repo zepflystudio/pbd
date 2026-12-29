@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useApp, Page } from '@/components/AppShell';
 import { Panel, Kpi, DataTable, Loading, Bar, Msg } from '@/components/ui';
 import { get } from '@/lib/api';
+import { BusinessHome } from '@/components/home';
 import { inr, todayIST, cls, alertLabel, WORK_LABEL } from '@/lib/format';
 
 export default function Home() {
@@ -85,7 +86,8 @@ function OwnerDashboard() {
   const todayExp = exp.reduce((s, x) => s + Number(x.total), 0);
   const todayProfit = pnl?.total?.profit || 0;
   return (
-    <Page title="होम (Dashboard)">
+    <Page title="होम (Home)">
+      <BusinessHome />
       <h2 className="sec">आज का हाल — सभी Sites</h2>
       <div className="grid g4" style={{ marginBottom: 22 }}>
         <Kpi k="आज की दिहाड़ी" v={inr(pnl?.total?.labour_cost)} />

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
 import { add } from '../lib/money.js';
+import { amountInWords } from '../lib/calc/trade.js';
 
 export const inr = (n) => (n === null || n === undefined || n === '' ? '' : Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const clean = (s) => String(s ?? '').replace(/₹/g, 'Rs.').replace(/[^\x09\x0A\x0D\x20-\x7E -ÿ]/g, '');
@@ -142,6 +143,30 @@ export function raBillPdf(res, { bill, items, site }) {
   if (Number(bill.tds) > 0) rows.push({ k: `Less: TDS @ ${bill.tds_pct}%`, v: -bill.tds });
   rows.push({ k: 'NET RECEIVABLE', v: bill.net_receivable });
   table(doc, [{ key: 'k', label: 'Summary', width: 0.7 }, { key: 'v', label: 'Rs.', width: 0.3, money: true }], rows);
+  doc.moveDown(2).font('Helvetica').fontSize(9).text(`For ${config.company.name}`, { align: 'right' }).moveDown(2).text('Authorised Signatory', { align: 'right' });
+  footer(doc);
+  doc.end();
+}
+
+/** Sale invoice / estimate / proforma / order / challan / credit note / debit note. */
+export function tradeDocPdf(res, { doc: d, party, title }) {
+  const doc = newDoc(res, `${d.doc_no}.pdf`);
+  const dmy = (x) => (x ? x.split('-').reverse().join('-') : '');
+  header(doc, title, [`No: ${d.doc_no}`, `Date: ${dmy(d.date)}`, d.due_date && `${d.kind === 'invoice' ? 'Due' : 'Valid till'}: ${dmy(d.due_date)}`, d.against_no && `Against: ${d.against_no}`, d.ref_no && `Ref: ${d.ref_no}`, d.status === 'cancelled' && 'CANCELLED'].filter(Boolean).join('   |   '));
+  table(doc, [{ key: 'k', label: d.vendor_id ? 'Supplier' : 'Bill to', width: 0.25 }, { key: 'v', label: '', width: 0.75 }], [
+    { k: 'Name', v: party?.name || 'Cash Sale' }, party?.phone && { k: 'Phone', v: party.phone }, party?.gstin && { k: 'GSTIN', v: party.gstin }, party?.address && { k: 'Address', v: party.address },
+    { k: 'State code', v: party?.state_code || '05' }, d.site_name && { k: 'Site', v: d.site_name },
+  ].filter(Boolean));
+  table(doc, [
+    { key: 'sn', label: '#', width: 0.05 }, { key: 'description', label: 'Item', width: 0.29 }, { key: 'hsn', label: 'HSN/SAC', width: 0.09 }, { key: 'q', label: 'Qty', width: 0.12, align: 'right' }, { key: 'rate', label: 'Rate', width: 0.11, money: true },
+    { key: 'dp', label: 'Disc %', width: 0.07, align: 'right' }, { key: 'g', label: 'GST %', width: 0.07, align: 'right' }, { key: 'amount', label: 'Taxable', width: 0.2, money: true },
+  ], d.items.map((i, n) => ({ ...i, sn: String(n + 1), q: `${Number(i.qty)} ${i.unit || ''}`.trim(), dp: String(Number(i.discount_pct)), g: String(Number(i.gst_rate)) })), { totals: { amount: d.subtotal } });
+  const rows = [Number(d.discount) > 0 && { k: 'Discount given (already deducted)', v: d.discount }, { k: 'Taxable value', v: d.subtotal },
+    ...(Number(d.igst) > 0 ? [{ k: 'IGST', v: d.igst }] : [{ k: 'CGST', v: d.cgst }, { k: 'SGST', v: d.sgst }]), Number(d.round_off) !== 0 && { k: 'Round off', v: d.round_off }, { k: 'TOTAL', v: d.total },
+    d.kind === 'invoice' && { k: 'Received', v: d.received }, d.kind === 'invoice' && Number(d.returned) > 0 && { k: 'Credit notes', v: d.returned }, d.kind === 'invoice' && { k: 'BALANCE DUE', v: d.due }].filter(Boolean);
+  table(doc, [{ key: 'k', label: 'Summary', width: 0.7 }, { key: 'v', label: 'Rs.', width: 0.3, money: true }], rows);
+  doc.font('Helvetica-Bold').fontSize(9).text(`Amount in words: ${amountInWords(d.total)}`);
+  if (d.note) doc.moveDown(0.5).font('Helvetica').fontSize(8).text(clean(`Note / Terms: ${d.note}`));
   doc.moveDown(2).font('Helvetica').fontSize(9).text(`For ${config.company.name}`, { align: 'right' }).moveDown(2).text('Authorised Signatory', { align: 'right' });
   footer(doc);
   doc.end();

@@ -13,6 +13,7 @@ import { bad, notFound } from '../lib/errors.js';
 import { nextNumber } from '../services/numbering.js';
 import { raBillPdf } from '../services/pdf.js';
 import { vendorDues, clientDues, contractorDues } from '../services/finance.js';
+import { gstRows } from '../services/trade.js';
 import { buildTallyExport } from '../services/tally.js';
 import { config } from '../config.js';
 import { today, isIsoDate } from '../lib/dates.js';
@@ -142,8 +143,7 @@ export function billingRouter() {
 
   R.get('/gst', FIN, async (req) => {
     const from = String(req.query.from || today().slice(0, 8) + '01'), to = String(req.query.to || today());
-    const sales = await many(`SELECT b.bill_no, b.date, s.name AS site_name, s.client_name, s.client_gstin, b.gross AS taxable, b.gst_rate, b.cgst, b.sgst, b.igst, b.total FROM ra_bills b JOIN sites s ON s.id=b.site_id WHERE b.status <> 'cancelled' AND b.date BETWEEN $1 AND $2 ORDER BY b.date`, [from, to]);
-    const purchases = await many(`SELECT g.grn_no, g.bill_no, g.date, v.name AS vendor_name, v.gstin, g.subtotal AS taxable, g.cgst, g.sgst, g.igst, g.total FROM grns g LEFT JOIN vendors v ON v.id=g.vendor_id WHERE g.date BETWEEN $1 AND $2 ORDER BY g.date`, [from, to]);
+    const { sales, purchases } = await gstRows(dbRoot, from, to);
     return { from, to, sales, purchases, summary: gstSummary({ sales, purchases }) };
   });
 
@@ -151,14 +151,17 @@ export function billingRouter() {
   R.get('/ledger', FIN, async (req) => {
     const type = String(req.query.party); const id = Number(req.query.id);
     let rows;
-    if (type === 'vendor') rows = await many(`SELECT date, 'Purchase '||grn_no||COALESCE(' / Bill '||bill_no,'') AS particulars, 0 AS debit, total AS credit FROM grns WHERE vendor_id=$1 UNION ALL SELECT date, 'Payment '||mode||COALESCE(' '||ref,''), amount, 0 FROM vendor_payments WHERE vendor_id=$1 ORDER BY 1`, [id]);
+    if (type === 'customer') rows = await many(`SELECT NULL::date AS date, 'Opening balance' AS particulars, opening_balance AS debit, 0 AS credit, 0 AS o, 0 AS id FROM customers WHERE id=$1 AND opening_balance<>0
+      UNION ALL SELECT date, CASE kind WHEN 'invoice' THEN 'Sale Invoice ' ELSE 'Credit Note ' END||doc_no, CASE kind WHEN 'invoice' THEN total ELSE 0 END, CASE kind WHEN 'invoice' THEN 0 ELSE total END, 1, id FROM trade_docs WHERE customer_id=$1 AND kind IN ('invoice','credit_note') AND status<>'cancelled'
+      UNION ALL SELECT date, 'Payment-In '||mode||COALESCE(' '||ref,''), 0, amount, 2, id FROM customer_receipts WHERE customer_id=$1 ORDER BY date NULLS FIRST, o, id`, [id]);
+    else if (type === 'vendor') rows = await many(`SELECT NULL::date AS date, 'Opening balance' AS particulars, 0 AS debit, opening_balance AS credit FROM vendors WHERE id=$1 AND opening_balance<>0 UNION ALL SELECT date, 'Debit Note '||doc_no, total, 0 FROM trade_docs WHERE vendor_id=$1 AND status<>'cancelled' UNION ALL SELECT date, 'Purchase '||grn_no||COALESCE(' / Bill '||bill_no,'') AS particulars, 0 AS debit, total AS credit FROM grns WHERE vendor_id=$1 UNION ALL SELECT date, 'Payment '||mode||COALESCE(' '||ref,''), amount, 0 FROM vendor_payments WHERE vendor_id=$1 ORDER BY 1 NULLS FIRST`, [id]);
     else if (type === 'contractor') rows = await many(`SELECT date, 'Bill '||bill_no AS particulars, 0 AS debit, net AS credit FROM contractor_bills WHERE contractor_id=$1 UNION ALL SELECT date, 'Payment '||mode, amount, 0 FROM contractor_payments WHERE contractor_id=$1 ORDER BY 1`, [id]);
     else if (type === 'client') rows = await many(`SELECT date, 'RA Bill '||bill_no AS particulars, net_receivable AS debit, 0 AS credit FROM ra_bills WHERE site_id=$1 AND status<>'cancelled' UNION ALL SELECT date, 'Receipt '||mode||COALESCE(' '||ref,''), 0, amount FROM client_receipts WHERE site_id=$1 ORDER BY 1`, [id]);
     else if (type === 'employee') rows = await many(`SELECT date, 'Dihadi '||status AS particulars, 0 AS debit, amount AS credit FROM attendance WHERE employee_id=$1 AND amount>0 UNION ALL SELECT date, kind, amount, 0 FROM advances WHERE employee_id=$1 UNION ALL SELECT date, 'Payment '||mode, amount, 0 FROM labour_payments WHERE employee_id=$1 ORDER BY 1`, [id]);
-    else throw bad('party: vendor/contractor/client/employee');
+    else throw bad('party: customer/vendor/contractor/client/employee');
     let bal = 0;
-    const out = rows.map((x) => { bal = type === 'client' ? add(bal, sub(x.debit, x.credit)) : add(bal, sub(x.credit, x.debit)); return { ...x, balance: bal }; });
-    return { party: type, id, rows: out, balance: bal, note: type === 'client' ? 'Balance = client se lena baki' : 'Balance = dena baki' };
+    const out = rows.map((x) => { bal = ['client', 'customer'].includes(type) ? add(bal, sub(x.debit, x.credit)) : add(bal, sub(x.credit, x.debit)); return { ...x, balance: bal }; });
+    return { party: type, id, rows: out, balance: bal, note: ['client', 'customer'].includes(type) ? 'Balance = client se lena baki' : 'Balance = dena baki' };
   });
 
   /** Tally XML: part=masters (import first) or part=vouchers. */

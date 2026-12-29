@@ -9,7 +9,7 @@ export const metadata = {
   icons: { icon: '/icons/icon-192.png', apple: '/icons/icon-192.png' },
   appleWebApp: { capable: true, title: 'PBD ERP', statusBarStyle: 'default' },
 };
-export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#23384d' };
+export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#1f2a44' };
 
 export default function RootLayout({ children }) {
   return (

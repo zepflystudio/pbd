@@ -15,6 +15,7 @@ import { contractorsRouter } from './routes/contractors.js';
 import { materialRouter } from './routes/material.js';
 import { toolsRouter, expensesRouter } from './routes/tools.js';
 import { billingRouter } from './routes/billing.js';
+import { tradeRouter } from './routes/trade.js';
 import { filesRouter } from './routes/files.js';
 import { dprRouter } from './routes/dpr.js';
 import { trackingRouter, trackPublicRouter } from './routes/tracking.js';
@@ -76,6 +77,7 @@ export function createApp() {
   app.use('/api/tools', toolsRouter());
   app.use('/api/expenses', expensesRouter());
   app.use('/api/billing', billingRouter());
+  app.use('/api/trade', tradeRouter());
   app.use('/api/files', filesRouter());
   app.use('/api/dpr', dprRouter());
   app.use('/api/tracking', trackingRouter());

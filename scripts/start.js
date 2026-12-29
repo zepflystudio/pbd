@@ -1,7 +1,8 @@
 // One command: `npm start`
 //  - creates .env (random secrets) on first run
 //  - starts bundled PostgreSQL if DATABASE_URL is empty
-//  - migrates + seeds demo data (3 sites) on an empty database
+//  - migrates; on an empty database creates the owner login (OWNER_INITIAL_PASSWORD, or a random one printed once).
+//    Demo data (3 sites) only when SEED_DEMO=true
 //  - builds the web app if not built yet, then serves web + API on PORT (default 4000)
 // Flags: --dev (Next.js dev server on :3000 + API on :4000), --seed-only, --rebuild
 import { spawn, spawnSync } from 'node:child_process';
@@ -15,10 +16,14 @@ if (args.has('--dev')) { process.env.NODE_ENV = 'development'; process.env.CORS_
 await ensureDatabase();
 
 const { migrate, closePool } = await import('../server/src/db.js');
-const { seed } = await import('../server/src/scripts/seed.js');
 await migrate();
-const s = await seed();
-if (!s.skipped) console.log('[setup] demo data seeded — see README for default logins');
+if (process.env.SEED_DEMO === 'true') {
+  const { seed } = await import('../server/src/scripts/seed.js');
+  if (!(await seed()).skipped) console.log('[setup] demo data seeded — see README for the demo logins');
+} else {
+  const { createFirstOwner } = await import('../server/src/scripts/first-owner.js');
+  await createFirstOwner();
+}
 if (args.has('--seed-only')) { await closePool(); await stopDatabase(); process.exit(0); }
 
 const webOut = path.join(ROOT, 'web', 'out');

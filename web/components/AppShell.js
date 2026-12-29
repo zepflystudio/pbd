@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { get, post, flushOutbox, onSyncChange, outboxAll, setOwnerPasswordPrompt } from '@/lib/api';
 import { ToastHost, Modal } from './ui';
 import Assistant from './Assistant';
+import { Icon } from './icons';
 import { ROLE_LABEL, cls } from '@/lib/format';
 import { startTranslator, getLang, setLang } from '@/lib/i18n';
 
@@ -14,26 +15,32 @@ export const useApp = () => useContext(AppCtx);
 const PUBLIC = ['/login', '/track'];
 export const isPublicPath = (p) => PUBLIC.some((x) => p === x || p.startsWith(x + '/'));
 
-/** Menu groups. Each item: [path, Hindi name, small English name, roles]. Roles: o=owner m=manager u=munshi a=accountant */
+/** Menu. Each group: [Hindi, English, icon, items]; item: [path, Hindi, English, roles]. A one-item group is a direct link.
+ *  Roles: o=owner m=manager u=munshi a=accountant. Paths with ?query open with a full page load. */
 export const NAV = [
-  ['मुख्य पेज', 'Main', [
-    ['/', 'होम', 'Home', 'omua'], ['/alerts/', 'सूचनाएँ और याद', 'Alerts', 'omua'],
+  ['होम', 'Home', 'home', [['/', 'होम', 'Home', 'omua']]],
+  ['Party', 'Parties', 'parties', [['/parties/', 'Party', 'Parties', 'oa']]],
+  ['Item', 'Items', 'items', [['/items/', 'Item', 'Items', 'oa']]],
+  ['बिक्री (Sale)', 'Sale', 'sale', [
+    ['/sale/', 'Sale Invoice', 'Sale Invoices', 'oa'], ['/estimate/', 'Estimate / Quotation', 'Estimate / Quotation', 'oa'], ['/proforma/', 'Proforma Invoice', 'Proforma Invoice', 'oa'], ['/payment-in/', 'Payment-In', 'Payment-In', 'oa'],
+    ['/sale-order/', 'Sale Order', 'Sale Order', 'oa'], ['/challan/', 'Delivery Challan', 'Delivery Challan', 'oa'], ['/sale-return/', 'बिक्री वापसी (Credit Note)', 'Sale Return / Credit Note', 'oa'], ['/billing/', 'Site का RA Bill', 'Site RA Bill', 'oa'],
   ]],
-  ['रोज़ का काम', 'Daily entry', [
-    ['/attendance/', 'हाज़िरी', 'Attendance', 'omu'], ['/expense/', 'खर्चा', 'Expense', 'omua'], ['/advance/', 'खर्ची / एडवांस', 'Advance', 'omua'],
-    ['/material/', 'माल और Stock', 'Material', 'omua'], ['/measure/', 'नाप (काम की मात्रा)', 'Measurement', 'omu'],
-    ['/pnl/', 'आज का नफ़ा-नुकसान', 'Profit / Loss', 'omua'], ['/dpr/', 'रोज़ की रिपोर्ट', 'DPR', 'omua'],
+  ['खरीद और खर्चा', 'Purchase & Expense', 'purchase', [
+    ['/purchase/', 'Purchase Bill', 'Purchase Bills', 'oa'], ['/payment-out/', 'Payment-Out', 'Payment-Out', 'oa'], ['/expense/', 'खर्चा', 'Expenses', 'omua'],
+    ['/material/?tab=po', 'Purchase Order', 'Purchase Order', 'oam'], ['/purchase-return/', 'खरीद वापसी (Debit Note)', 'Purchase Return / Debit Note', 'oa'],
   ]],
-  ['पैसों का हिसाब', 'Accounts', [
-    ['/payroll/', 'दिहाड़ी का हिसाब', 'Payroll', 'omua'], ['/contractors/', 'ठेकेदार', 'Contractors', 'oma'], ['/billing/', 'Client का Bill', 'RA Bill', 'oa'],
-    ['/accounts/', 'GST, बही-खाता, Tally', 'Accounts', 'oa'], ['/reports/', 'Report निकालें', 'Reports', 'omua'],
+  ['Cash और Bank', 'Cash & Bank', 'bank', [['/cash-bank/', 'Cash और Bank', 'Cash & Bank', 'oa']]],
+  ['Site का काम', 'Site Work', 'site', [
+    ['/attendance/', 'हाज़िरी', 'Attendance', 'omu'], ['/material/', 'माल और Stock', 'Material & Stock', 'omua'], ['/measure/', 'नाप (काम की मात्रा)', 'Measurement', 'omu'], ['/dpr/', 'रोज़ की रिपोर्ट', 'DPR', 'omua'],
+    ['/pnl/', 'आज का नफ़ा-नुकसान', 'Daily Profit / Loss', 'omua'], ['/advance/', 'खर्ची / एडवांस', 'Advance', 'omua'], ['/payroll/', 'दिहाड़ी का हिसाब', 'Payroll', 'omua'], ['/contractors/', 'ठेकेदार', 'Contractors', 'oma'],
+    ['/sites/', 'Sites', 'Projects', 'omua'], ['/workers/', 'लेबर और स्टाफ़', 'Workers', 'omua'], ['/tools/', 'औज़ार और मशीन', 'Tools', 'omua'], ['/tracking/', 'GPS — कौन कहाँ है', 'GPS Tracking', 'om'],
   ]],
-  ['रिकॉर्ड', 'Masters', [
-    ['/sites/', 'Sites', 'Projects', 'omua'], ['/workers/', 'लेबर और स्टाफ़', 'Workers', 'omua'], ['/tools/', 'औज़ार और मशीन', 'Tools', 'omua'],
-  ]],
-  ['निगरानी और सेटिंग', 'Control', [
-    ['/tracking/', 'GPS — कौन कहाँ है', 'Tracking', 'om'], ['/automation/', 'अपने-आप Message', 'Automation', 'o'], ['/whatsapp/', 'WhatsApp जोड़ें', 'WhatsApp', 'o'],
-    ['/sync/', 'बिना नेट वाली Entry', 'Offline sync', 'omua'], ['/settings/', 'सेटिंग / Users', 'Settings', 'o'], ['/password/', 'Password बदलें', 'Password', 'omua'],
+  ['Report', 'Reports', 'reports', [['/reports/', 'Report', 'Reports', 'omua']]],
+  ['GST, बही-खाता, Tally', 'GST, Ledger, Tally', 'gst', [['/accounts/', 'GST, बही-खाता, Tally', 'GST, Ledger, Tally', 'oa']]],
+  ['सूचनाएँ', 'Alerts', 'alerts', [['/alerts/', 'सूचनाएँ', 'Alerts', 'omua']]],
+  ['सेटिंग', 'Settings', 'settings', [
+    ['/settings/', 'सेटिंग / Users / Backup', 'Settings, Users, Backup', 'o'], ['/automation/', 'अपने-आप Message', 'Auto Messages', 'o'], ['/whatsapp/', 'WhatsApp जोड़ें', 'WhatsApp', 'o'],
+    ['/sync/', 'बिना नेट वाली Entry', 'Offline sync', 'omua'], ['/password/', 'Password बदलें', 'Change Password', 'omua'],
   ]],
 ];
 
@@ -52,6 +59,19 @@ export const PAGE_HELP = {
   '/contractors/': 'ठेकेदार का नाप, Bill और भुगतान।',
   '/billing/': 'Client को भेजने वाला Running Bill (RA Bill)।',
   '/accounts/': 'किसको कितना देना है, किससे लेना है, GST और Tally के लिए फ़ाइल।',
+  '/parties/': 'जिनसे लेना है और जिनको देना है — सबका हिसाब एक जगह।',
+  '/items/': 'हर item का rate, stock और लेन-देन।',
+  '/sale/': 'Client / Customer को दिए गए bill।',
+  '/estimate/': 'काम से पहले दिया गया अनुमानित खर्च। बाद में एक click में Invoice बन जाता है।',
+  '/proforma/': 'पक्के bill से पहले भेजा जाने वाला bill।',
+  '/payment-in/': 'Customer से मिले पैसे।',
+  '/sale-order/': 'Customer से मिला order।',
+  '/challan/': 'माल भेजने की पर्ची।',
+  '/sale-return/': 'Customer ने जो माल / काम वापस किया।',
+  '/purchase/': 'Supplier से खरीदे गए माल के bill।',
+  '/payment-out/': 'Supplier को दिए गए पैसे।',
+  '/purchase-return/': 'Supplier को जो माल वापस किया।',
+  '/cash-bank/': 'नकद और bank में कितना आया, कितना गया, कितना बचा।',
   '/reports/': 'कोई भी Report चुनें और Excel या PDF में निकालें।',
   '/sites/': 'सभी Sites की सूची।',
   '/site/': 'एक Site का पूरा हाल — काम कितना हुआ, कितना पैसा लगा।',
@@ -86,7 +106,7 @@ function Private({ children, path }) {
   const [openGroups, setOpenGroups] = useState({});
   const [lang, setLangState] = useState('hi');
   useEffect(() => setLangState(getLang()), []);
-  const isActive = (href) => (href === '/' ? path === '/' : path.startsWith(href) || (href === '/sites/' && path.startsWith('/site/')));
+  const isActive = (href) => (href === '/' ? path === '/' : href.includes('?') ? false : path.startsWith(href) || (href === '/sites/' && path.startsWith('/site/')));
 
   const loadMe = useCallback(async () => {
     try {
@@ -142,13 +162,14 @@ function Private({ children, path }) {
     <AppCtx.Provider value={{ me, role, site, siteObj, setSite, online, queue, reloadMe: loadMe, lang }}>
       <div className="topbar">
         <button className="tb-btn only-mobile" onClick={() => setMenu((x) => !x)} aria-label="Menu">☰</button>
-        <Link href="/" className="brand">PBD<small className="only-desktop">Construction</small></Link>
+        <Link href="/" className="brand"><i>PBD</i><span className="only-desktop">{me.company?.name || 'PBD Construction'}</span></Link>
         <label className="tb-site"><span className="only-desktop">Site:</span>
         <select aria-label="Site चुनें" value={site ?? ''} onChange={(e) => setSite(e.target.value)}>
           {me.sites.length === 0 && <option value="">कोई site नहीं</option>}
           {me.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select></label>
         <span className="sp" />
+        {canSee(role, 'oa') && <span className="quick"><Link href="/sale/new/" className="btn add">+ Sale<span className="only-desktop"> जोड़ें</span></Link><a href="/material/?tab=in" className="btn buy only-desktop">+ Purchase जोड़ें</a></span>}
         <span className={cls('net', !online && 'off', online && 'only-desktop')} title={online ? 'नेट चालू है' : 'नेट नहीं है — entry phone में save होगी'}>{online ? 'नेट चालू' : 'नेट बंद'}</span>
         {queue > 0 && <Link href="/sync/" className="tb-btn" title="Sync होने बाकी">⟳ <span className="badge warn">{queue}</span></Link>}
         <button type="button" className="tb-btn lang-btn" onClick={() => setLang(lang === 'en' ? 'hi' : 'en')} title="भाषा बदलें / Change language">{lang === 'en' ? 'हिंदी' : 'English'}</button>
@@ -158,18 +179,23 @@ function Private({ children, path }) {
       </div>
       <div className="layout">
         <nav className={cls('sidenav', menu && 'open')} aria-label="Menu">
-          {NAV.map(([grp, grpEn, items], gi) => {
+          {NAV.map(([grp, grpEn, icon, items], gi) => {
             const vis = items.filter(([, , , r]) => canSee(role, r));
             if (!vis.length) return null;
-            const isOpen = openGroups[gi] ?? true;
+            const name = lang === 'en' ? grpEn : grp;
+            const link = ([href, hi, en], c, body) => {
+              const p = { href, className: cls(c, isActive(href) && 'on'), title: lang === 'en' ? en : hi, children: body };
+              return href.includes('?') ? <a key={href} {...p} /> : <Link key={href} {...p} />;
+            };
+            if (items.length === 1) return link(vis[0], 'navtop', <><Icon name={icon} /><span>{name}</span></>);
+            const here = vis.some(([href]) => isActive(href));
+            const isOpen = openGroups[gi] ?? here;
             return (
               <div key={grp} className="navgrp">
-                <button type="button" className="navhead" aria-expanded={isOpen} onClick={() => setOpenGroups((o) => ({ ...o, [gi]: !isOpen }))}>
-                  <span>{lang === 'en' ? grpEn : grp}</span><b>{isOpen ? '−' : '+'}</b>
+                <button type="button" className={cls('navtop', here && 'here')} aria-expanded={isOpen} onClick={() => setOpenGroups((o) => ({ ...o, [gi]: !isOpen }))}>
+                  <Icon name={icon} /><span>{name}</span><b className={cls('chev', isOpen && 'open')}>›</b>
                 </button>
-                {isOpen && vis.map(([href, label, en]) => (
-                  <Link key={href} href={href} className={cls('navitem', isActive(href) && 'on')} title={lang === 'en' ? en : label}>{lang === 'en' ? en : label}</Link>
-                ))}
+                {isOpen && vis.map((it) => link(it, 'navitem', lang === 'en' ? it[2] : it[1]))}
               </div>
             );
           })}

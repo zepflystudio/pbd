@@ -14,8 +14,8 @@ export async function siteTotals(db, { siteIds = null, from = '1900-01-01', to =
     q(`SELECT site_id, SUM(qty * rate) v FROM stock_moves WHERE kind IN ('transfer_in','transfer_out') AND date BETWEEN $1 AND $2 ${sw('site_id')} GROUP BY site_id`),
     q(`SELECT site_id, SUM(amount) v FROM expenses WHERE date BETWEEN $1 AND $2 ${sw('site_id')} GROUP BY site_id`),
     q(`SELECT site_id, SUM(net) v FROM contractor_bills WHERE date BETWEEN $1 AND $2 ${sw('site_id')} GROUP BY site_id`),
-    q(`SELECT site_id, SUM(gross) v FROM ra_bills WHERE status <> 'cancelled' AND date BETWEEN $1 AND $2 ${sw('site_id')} GROUP BY site_id`),
-    q(`SELECT site_id, SUM(amount) v FROM client_receipts WHERE date BETWEEN $1 AND $2 ${sw('site_id')} GROUP BY site_id`),
+    q(`SELECT site_id, SUM(v) v FROM (SELECT site_id, date, gross AS v FROM ra_bills WHERE status <> 'cancelled' UNION ALL SELECT site_id, date, CASE kind WHEN 'invoice' THEN subtotal ELSE -subtotal END FROM trade_docs WHERE site_id IS NOT NULL AND kind IN ('invoice','credit_note') AND status <> 'cancelled') b WHERE date BETWEEN $1 AND $2 ${sw('site_id')} GROUP BY site_id`),
+    q(`SELECT site_id, SUM(amount) v FROM (SELECT site_id, date, amount FROM client_receipts UNION ALL SELECT d.site_id, x.date, x.amount FROM customer_receipts x JOIN trade_docs d ON d.id=x.doc_id WHERE d.site_id IS NOT NULL) r WHERE date BETWEEN $1 AND $2 ${sw('site_id')} GROUP BY site_id`),
   ]);
   const m = (rows) => Object.fromEntries(rows.map((r) => [r.site_id, Number(r.v) || 0]));
   const L = m(lab), M = m(mat), T = m(trf), E = m(exp), C = m(con), B = m(bill), R = m(rec);
@@ -31,12 +31,14 @@ export async function siteTotals(db, { siteIds = null, from = '1900-01-01', to =
   return out;
 }
 
-/** Party balances. Vendor due = GRN totals − payments. Contractor due = bills − payments. Client due = RA net − receipts. */
+/** Party balances. Vendor due = opening + GRN totals − debit notes − payments. Contractor due = bills − payments. Client due = RA net − receipts. */
 export async function vendorDues(db) {
   return db.many(`
     SELECT v.id, v.name, v.phone, v.gstin,
-           COALESCE(g.t,0) AS billed, COALESCE(p.t,0) AS paid, COALESCE(g.t,0) - COALESCE(p.t,0) AS due, g.oldest
+           v.opening_balance, COALESCE(g.t,0) - COALESCE(n.t,0) AS billed, COALESCE(p.t,0) AS paid,
+           v.opening_balance + COALESCE(g.t,0) - COALESCE(n.t,0) - COALESCE(p.t,0) AS due, g.oldest
       FROM vendors v
+      LEFT JOIN (SELECT vendor_id, SUM(total) t FROM trade_docs WHERE kind='debit_note' AND status<>'cancelled' GROUP BY vendor_id) n ON n.vendor_id = v.id
       LEFT JOIN (SELECT vendor_id, SUM(total) t, MIN(date) oldest FROM grns GROUP BY vendor_id) g ON g.vendor_id = v.id
       LEFT JOIN (SELECT vendor_id, SUM(amount) t FROM vendor_payments GROUP BY vendor_id) p ON p.vendor_id = v.id
      ORDER BY due DESC, v.name`);
