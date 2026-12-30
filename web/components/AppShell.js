@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useState, useCallback } from 'rea
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { get, post, flushOutbox, onSyncChange, outboxAll, setOwnerPasswordPrompt } from '@/lib/api';
-import { ToastHost, Modal } from './ui';
+import { ToastHost, Modal, PasswordInput } from './ui';
 import Assistant from './Assistant';
 import { Icon } from './icons';
 import { ROLE_LABEL, cls } from '@/lib/format';
@@ -212,7 +212,7 @@ function Private({ children, path }) {
           footer={<><button onClick={() => { pw.resolve(null); setPw(null); }}>रद्द करें</button><button className="pri" onClick={() => { pw.resolve(pw.value); setPw(null); }}>ठीक है</button></>}>
           <p>{pw.message}</p>
           <p className="hint">पुरानी तारीख़ की entry या सुधार के लिए मालिक (Owner) का password डालें। यह बदलाव Audit log में दर्ज होगा।</p>
-          <input type="password" autoFocus value={pw.value} onChange={(e) => setPw({ ...pw, value: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { pw.resolve(pw.value); setPw(null); } }} />
+          <PasswordInput autoFocus value={pw.value} onChange={(e) => setPw({ ...pw, value: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { pw.resolve(pw.value); setPw(null); } }} />
         </Modal>
       )}
     </AppCtx.Provider>

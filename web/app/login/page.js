@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { PasswordInput } from '@/components/ui';
 import { post } from '@/lib/api';
 import { getLang, setLang } from '@/lib/i18n';
 
@@ -25,7 +26,7 @@ export default function Login() {
           <div className="pb">
             {err && <div className="msg err">{err}</div>}
             <label className="f"><span>Username</span><input autoComplete="username" autoCapitalize="none" value={u} onChange={(e) => setU(e.target.value)} required /></label>
-            <label className="f"><span>Password</span><input type="password" autoComplete="current-password" value={p} onChange={(e) => setP(e.target.value)} required /></label>
+            <label className="f"><span>Password</span><PasswordInput autoComplete="current-password" value={p} onChange={(e) => setP(e.target.value)} required /></label>
             <button className="pri big" disabled={busy}>{busy ? 'रुकिए…' : 'Login करें'}</button>
           </div>
         </form>

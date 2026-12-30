@@ -1,4 +1,6 @@
 {
+ "Password छिपाएँ": "Hide password",
+ "Password दिखाएँ": "Show password",
  "\"${r.name}\" rule हटाएँ?": "Delete rule \"${r.name}\"?",
  "\"YES\" लिखकर पक्का करें। पहले मौजूदा data का safety backup अपने आप बनता है।": "Type \"YES\" to confirm. A safety backup of the current data is created automatically first.",
  "${STAGE_LABEL[s.stage] || s.stage} ${s.delay_days} दिन": "${STAGE_LABEL[s.stage] || s.stage} ${s.delay_days} days",

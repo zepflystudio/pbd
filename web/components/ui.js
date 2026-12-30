@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, useCallback, createContext, useContext } from 'react';
 import { inr, num, cls } from '@/lib/format';
 import { download } from '@/lib/api';
+import { Icon } from './icons';
 
 // ---------------- Toast ----------------
 const ToastCtx = createContext(() => {});
@@ -59,8 +60,19 @@ export function Field({ label, req, error, hint, children }) {
     </label>
   );
 }
+/** Password field with an eye button to show / hide what was typed. Use it for every password input. */
+export function PasswordInput(props) {
+  const [show, setShow] = useState(false);
+  return (
+    <span className="pwf">
+      <input {...props} type={show ? 'text' : 'password'} autoCapitalize="none" spellCheck={false} />
+      <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? 'Password छिपाएँ' : 'Password दिखाएँ'} aria-pressed={show}><Icon name={show ? 'eyeoff' : 'eye'} /></button>
+    </span>
+  );
+}
 export function Input({ label, req, error, hint, ...p }) {
-  return <Field label={label} req={req} error={error} hint={hint}><input {...p} className={cls(p.className, error && 'err-input')} /></Field>;
+  const El = p.type === 'password' ? PasswordInput : 'input';
+  return <Field label={label} req={req} error={error} hint={hint}><El {...p} className={cls(p.className, error && 'err-input')} /></Field>;
 }
 export function NumInput(props) { return <Input inputMode="decimal" type="number" step="any" min="0" {...props} />; }
 export function Select({ label, req, error, hint, options, placeholder = '— चुनें —', ...p }) {

@@ -418,3 +418,7 @@ table.totals { margin-left: auto; min-width: 260px; font-size: 14px; border-coll
   .lines td:nth-child(3)::before { content: 'HSN/SAC'; } .lines td:nth-child(4)::before { content: 'Qty'; } .lines td:nth-child(5)::before { content: 'Unit'; } .lines td:nth-child(6)::before { content: 'Rate (₹)'; } .lines td:nth-child(7)::before { content: 'Disc %'; } .lines td:nth-child(8)::before { content: 'GST'; }
   .lines td:nth-child(9) { grid-column: 1 / 3; text-align: left !important; font-size: 16px; } .lines td:nth-child(10) { text-align: right; }
 }
+
+/* password field with eye button */
+.pwf { position: relative; display: block; } .pwf input { padding-right: 46px; }
+.pwf button, .loginpage .pwf button { position: absolute; top: 0; right: 0; bottom: 0; width: 42px; height: auto; margin: 0; padding: 0; border: 0; background: transparent; color: var(--muted); } .pwf button:hover { background: transparent; color: var(--ink); }
